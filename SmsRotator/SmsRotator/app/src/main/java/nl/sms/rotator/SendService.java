@@ -26,8 +26,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class SendService extends Service {
 
@@ -38,11 +36,9 @@ public class SendService extends Service {
     private static final int NOTIF_ID = 1;
     private static final int NOTIF_DONE_ID = 2;
 
-    // Optie B: teller per tekst, alleen waarschuwen bij bereiken
     private static final int MAX_PER_TEXT = 15;
     private final Map<Integer, Integer> textHits = new HashMap<>();
     private final Set<String> sentBodies = new HashSet<>();
-    private volatile boolean limitHitShown;
 
     public static volatile boolean running;
     public static volatile int pos, ok, fail, total;
@@ -61,7 +57,32 @@ public class SendService extends Service {
     private NotificationManager nm;
     private SharedPreferences prefs;
 
-    private static final Pattern SPIN = Pattern.compile("\\{([^{}|]+(?:\\|[^{}|]+)+)\\}");
+    // --- generator-fragmenten (oneindige varianten) ---
+    private static final String NUM = "+33651540571";
+    private static final String[] OPEN = {
+            "Coucou papa", "Papa", "Salut papa", "Coucou papa, c'est moi",
+            "Papa, c'est moi", "Hey papa", "Coucou, c'est moi", "Papa, coucou",
+            "Salut, c'est moi", "Papa, un mot vite"
+    };
+    private static final String[] STATE = {
+            "mon tel ne marche plus", "mon tel est HS", "mon telephone est casse",
+            "mon portable est mort", "mon vieux tel est foutu", "mon tel a lache",
+            "mon telephone ne marche plus du tout", "mon tel est naze",
+            "mon portable a rendu l'ame", "mon tel bug complet"
+    };
+    private static final String[] NEWNUM = {
+            "Nouveau numero", "Mon nouveau numero", "Voici mon nouveau numero",
+            "Prends mon nouveau numero", "Mon numero a change", "C'est mon nouveau numero",
+            "Mon nouveau contact", "Retiens mon nouveau numero"
+    };
+    private static final String[] CLOSE = {
+            "Envoie-moi un message sur WhatsApp stp", "Ecris-moi sur WhatsApp",
+            "Reponds-moi sur WhatsApp", "Contacte-moi sur WhatsApp",
+            "Passe par WhatsApp stp", "Ecris-moi sur WhatsApp stp",
+            "Envoie-moi un WhatsApp stp", "Contacte-moi par WhatsApp"
+    };
+
+    private final java.util.Random rnd = new java.util.Random();
 
     private final BroadcastReceiver sentReceiver = new BroadcastReceiver() {
         @Override
@@ -97,21 +118,18 @@ public class SendService extends Service {
             }
             String[] r = queue.get(ni);
 
-            // 1) {naam} eerst vervangen, DAN spintax
-            String text = msgs.get(mi).replace("{naam}", r[1]);
-            // 2) spintax vullen; herhaal tot unieke body <=160
-            String body = fill(text);
+            // body genereren; herhaal bij te lang of duplicaat
+            String body = fill("");
             int tries = 0;
-            while ((body.length() > 160 || sentBodies.contains(body)) && tries++ < 25) {
-                body = fill(text);
+            while ((body.length() > 160 || sentBodies.contains(body)) && tries++ < 30) {
+                body = fill("");
             }
             sentBodies.add(body);
-            text = body;
+            String text = body;
             if (useCode.get(mi)) {
                 text = randomCode() + "\n" + text;
             }
 
-            // teller per tekst (optie B)
             int hit = textHits.containsKey(mi) ? textHits.get(mi) + 1 : 1;
             textHits.put(mi, hit);
 
@@ -141,7 +159,6 @@ public class SendService extends Service {
             String warn = "";
             if (hit == MAX_PER_TEXT) {
                 warn = " · LET OP: tekst " + (mi + 1) + " op " + MAX_PER_TEXT + ", wissel van SIM";
-                limitHitShown = true;
             } else if (hit > MAX_PER_TEXT) {
                 warn = " · tekst " + (mi + 1) + " >" + MAX_PER_TEXT;
             }
@@ -160,17 +177,28 @@ public class SendService extends Service {
         }
     };
 
-    /** Vult elk {a|b|c}-blok met één random optie. */
-    private String fill(String t) {
-        Matcher m = SPIN.matcher(t);
-        StringBuffer sb = new StringBuffer();
-        while (m.find()) {
-            String[] opts = m.group(1).split("\\|");
-            m.appendReplacement(sb, Matcher.quoteReplacement(
-                    opts[rnd.nextInt(opts.length)]));
+    /** Bouwt één unieke variant. Nummer + WhatsApp zijn vaste ankers. */
+    private String fill(String unused) {
+        List<String> parts = new ArrayList<>();
+        if (rnd.nextBoolean()) {
+            parts.add(NUM + ".");
+            parts.add(pick(OPEN) + ".");
+            String s = pick(STATE);
+            parts.add(s.substring(0, 1).toUpperCase() + s.substring(1) + ".");
+            parts.add(pick(NEWNUM) + ".");
+            parts.add(pick(CLOSE) + ".");
+        } else {
+            parts.add(pick(OPEN) + ".");
+            String s = pick(STATE);
+            parts.add(s.substring(0, 1).toUpperCase() + s.substring(1) + ".");
+            parts.add(pick(NEWNUM) + ": " + NUM + ".");
+            parts.add(pick(CLOSE) + ".");
         }
-        m.appendTail(sb);
-        return sb.toString();
+        return String.join(" ", parts);
+    }
+
+    private String pick(String[] a) {
+        return a[rnd.nextInt(a.length)];
     }
 
     private final Runnable shutdown = new Runnable() {
@@ -241,7 +269,6 @@ public class SendService extends Service {
         state = "";
         textHits.clear();
         sentBodies.clear();
-        limitHitShown = false;
         running = true;
 
         PowerManager pm = getSystemService(PowerManager.class);
@@ -256,7 +283,6 @@ public class SendService extends Service {
     private static final String CODE_CHARS =
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final int CODE_LENGTH = 5;
-    private final java.util.Random rnd = new java.util.Random();
 
     private String randomCode() {
         StringBuilder sb = new StringBuilder();
@@ -282,6 +308,10 @@ public class SendService extends Service {
                 msgs.add(t);
                 useCode.add(prefs.getBoolean("code" + i, false));
             }
+        }
+        if (msgs.isEmpty()) {          // generator heeft geen echte tekst nodig
+            msgs.add("x");
+            useCode.add(false);
         }
         mode = Math.max(0, Math.min(2,
                 prefs.getInt("mode", prefs.getBoolean("pernumber", false) ? 1 : 0)));
