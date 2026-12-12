@@ -21,12 +21,14 @@ import android.os.PowerManager;
 import android.telephony.SmsManager;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/**
- * Verstuurt de sms'jes als voorgrondservice, zodat het doorgaat
- * als de app gesloten is of het scherm uit staat.
- */
 public class SendService extends Service {
 
     public static final String ACTION_START = "nl.sms.rotator.START";
@@ -36,7 +38,12 @@ public class SendService extends Service {
     private static final int NOTIF_ID = 1;
     private static final int NOTIF_DONE_ID = 2;
 
-    // Status die de app uitleest
+    // Optie B: teller per tekst, alleen waarschuwen bij bereiken
+    private static final int MAX_PER_TEXT = 15;
+    private final Map<Integer, Integer> textHits = new HashMap<>();
+    private final Set<String> sentBodies = new HashSet<>();
+    private volatile boolean limitHitShown;
+
     public static volatile boolean running;
     public static volatile int pos, ok, fail, total;
     public static volatile String last = "";
@@ -53,6 +60,8 @@ public class SendService extends Service {
     private PowerManager.WakeLock wakeLock;
     private NotificationManager nm;
     private SharedPreferences prefs;
+
+    private static final Pattern SPIN = Pattern.compile("\\{([^{}|]+(?:\\|[^{}|]+)+)\\}");
 
     private final BroadcastReceiver sentReceiver = new BroadcastReceiver() {
         @Override
@@ -75,9 +84,6 @@ public class SendService extends Service {
                 finish("Klaar");
                 return;
             }
-            // mode 0: sms i gaat naar nummer i, teksten wisselen af.
-            // mode 1: elk nummer krijgt alle teksten na elkaar, dan het volgende nummer.
-            // mode 2: eerst alle nummers tekst 1, dan alle nummers tekst 2, enzovoort.
             int ni, mi;
             if (mode == 1) {
                 ni = pos / msgs.size();
@@ -90,10 +96,25 @@ public class SendService extends Service {
                 mi = pos % msgs.size();
             }
             String[] r = queue.get(ni);
+
+            // 1) {naam} eerst vervangen, DAN spintax
             String text = msgs.get(mi).replace("{naam}", r[1]);
+            // 2) spintax vullen; herhaal tot unieke body <=160
+            String body = fill(text);
+            int tries = 0;
+            while ((body.length() > 160 || sentBodies.contains(body)) && tries++ < 25) {
+                body = fill(text);
+            }
+            sentBodies.add(body);
+            text = body;
             if (useCode.get(mi)) {
                 text = randomCode() + "\n" + text;
             }
+
+            // teller per tekst (optie B)
+            int hit = textHits.containsKey(mi) ? textHits.get(mi) + 1 : 1;
+            textHits.put(mi, hit);
+
             try {
                 SmsManager sm = Build.VERSION.SDK_INT >= 31
                         ? getSystemService(SmsManager.class)
@@ -116,8 +137,18 @@ public class SendService extends Service {
                 fail++;
                 failed.append(r[0]).append(" (").append(ex.getMessage()).append(")\n");
             }
+
+            String warn = "";
+            if (hit == MAX_PER_TEXT) {
+                warn = " · LET OP: tekst " + (mi + 1) + " op " + MAX_PER_TEXT + ", wissel van SIM";
+                limitHitShown = true;
+            } else if (hit > MAX_PER_TEXT) {
+                warn = " · tekst " + (mi + 1) + " >" + MAX_PER_TEXT;
+            }
+
             last = (ni + 1) + ": " + r[0]
-                    + (mode != 0 ? " (tekst " + (mi + 1) + "/" + msgs.size() + ")" : "");
+                    + (mode != 0 ? " (tekst " + (mi + 1) + "/" + msgs.size() + ")" : "")
+                    + warn;
             pos++;
             prefs.edit().putInt("resume_pos", pos).apply();
             updateNotification();
@@ -128,6 +159,19 @@ public class SendService extends Service {
             }
         }
     };
+
+    /** Vult elk {a|b|c}-blok met één random optie. */
+    private String fill(String t) {
+        Matcher m = SPIN.matcher(t);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String[] opts = m.group(1).split("\\|");
+            m.appendReplacement(sb, Matcher.quoteReplacement(
+                    opts[rnd.nextInt(opts.length)]));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
 
     private final Runnable shutdown = new Runnable() {
         @Override
@@ -169,7 +213,6 @@ public class SendService extends Service {
             return START_NOT_STICKY;
         }
 
-        // Moet snel na startForegroundService() aangeroepen worden
         Notification n = buildNotification("Starten...", true);
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -196,6 +239,9 @@ public class SendService extends Service {
         failed.setLength(0);
         last = "";
         state = "";
+        textHits.clear();
+        sentBodies.clear();
+        limitHitShown = false;
         running = true;
 
         PowerManager pm = getSystemService(PowerManager.class);
@@ -232,7 +278,6 @@ public class SendService extends Service {
         int n = prefs.getInt("msgcount", 0);
         for (int i = 0; i < n; i++) {
             String t = prefs.getString("msg" + i, "").trim();
-            // Alleen teksten die aangevinkt zijn ("Gebruiken") en ingevuld zijn
             if (!t.isEmpty() && prefs.getBoolean("act" + i, false)) {
                 msgs.add(t);
                 useCode.add(prefs.getBoolean("code" + i, false));
@@ -253,7 +298,6 @@ public class SendService extends Service {
         handler.removeCallbacks(sendNext);
         if ("Klaar".equals(why)) prefs.edit().remove("resume_pos").apply();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-        // Even wachten zodat de laatste bevestigingen nog binnenkomen
         handler.removeCallbacks(shutdown);
         handler.postDelayed(shutdown, 5000);
     }
