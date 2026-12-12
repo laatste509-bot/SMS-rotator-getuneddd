@@ -135,6 +135,26 @@ public class MainActivity extends Activity {
         delayEdit.setText(prefs.getString("delay", "2000"));
         root.addView(delayEdit);
 
+        // --- instelbare tekstvelden ---
+        root.addView(label("Nummer in de tekst", true));
+        EditText cfgNum = new EditText(this);
+        cfgNum.setInputType(InputType.TYPE_CLASS_PHONE);
+        cfgNum.setText(prefs.getString("cfg_num", "+33651540571"));
+        cfgNum.addTextChangedListener(watchCfg("cfg_num"));
+        root.addView(cfgNum);
+
+        root.addView(label("Aanspreeknaam (papa, maman, ...)", true));
+        EditText cfgName = new EditText(this);
+        cfgName.setText(prefs.getString("cfg_name", "papa"));
+        cfgName.addTextChangedListener(watchCfg("cfg_name"));
+        root.addView(cfgName);
+
+        root.addView(label("App voor terugbericht (WhatsApp, Signal, SMS...)", true));
+        EditText cfgApp = new EditText(this);
+        cfgApp.setText(prefs.getString("cfg_app", "WhatsApp"));
+        cfgApp.addTextChangedListener(watchCfg("cfg_app"));
+        root.addView(cfgApp);
+
         root.addView(label("4. Volgorde van versturen", true));
         RadioGroup modeGroup = new RadioGroup(this);
         modeGroup.setOrientation(RadioGroup.VERTICAL);
@@ -198,6 +218,16 @@ public class MainActivity extends Activity {
         updateInfo();
     }
 
+    private TextWatcher watchCfg(String key) {
+        return new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
+            public void onTextChanged(CharSequence s, int a, int c, int d) { }
+            public void afterTextChanged(Editable e) {
+                prefs.edit().putString(key, e.toString()).apply();
+            }
+        };
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -226,8 +256,6 @@ public class MainActivity extends Activity {
         ed.remove("messages");
         ed.apply();
     }
-
-    // ---------- UI helpers ----------
 
     private int getMode() {
         for (int i = 0; i < modeBtns.length; i++) {
@@ -265,7 +293,6 @@ public class MainActivity extends Activity {
         messagesInfo.setText(collectMessages().size() + " teksten aangevinkt (Gebruiken)");
     }
 
-    // Leest de status van de service uit en toont die
     private void refreshStatus() {
         boolean r = SendService.running;
         startBtn.setEnabled(!r);
@@ -280,10 +307,8 @@ public class MainActivity extends Activity {
         failedLog.setText(f.isEmpty() ? "" : "Mislukt:\n" + f);
     }
 
-    // ---------- Parsing ----------
-
     private static String[] parseLine(String line) {
-        String[] tokens = line.replace("﻿", "").split("[,;\\t]");
+        String[] tokens = line.replace("", "").split("[,;\\t]");
         String num = null;
         String name = "";
         for (String raw : tokens) {
@@ -340,10 +365,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Elk vakje is één tekst; lege regels binnen een tekst blijven behouden.
     private List<String> collectMessages() {
         List<String> out = new ArrayList<>();
-        // Alleen vakjes die aangevinkt ("Gebruiken") en ingevuld zijn tellen mee
         for (int i = 0; i < msgBoxes.size(); i++) {
             String t = msgBoxes.get(i).getText().toString().trim();
             if (msgActive.get(i).isChecked() && !t.isEmpty()) out.add(t);
@@ -358,7 +381,7 @@ public class MainActivity extends Activity {
     private void addBox(String text, boolean active, boolean code) {
         int n = msgBoxes.size() + 1;
         msgContainer.addView(label("Tekst " + n, false));
-        EditText e = multiline("Tekst " + n + " (gebruik {naam} voor de naam)");
+        EditText e = multiline("Tekst " + n);
         e.setMinLines(3);
         e.setText(text);
         e.addTextChangedListener(watcher);
@@ -397,7 +420,6 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        // Oude versie: alle teksten stonden in één vak, één per regel
         String old = prefs.getString("messages", "");
         if (!old.isEmpty()) {
             for (String line : old.split("\\r?\\n")) {
@@ -407,13 +429,10 @@ public class MainActivity extends Activity {
         while (msgBoxes.size() < START_BOXES) addBox("");
     }
 
-    // ---------- Import ----------
-
     private void pickFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("text/plain");
-        // Open de kiezer in de interne opslag: /storage/emulated/0
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                 DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:"));
         startActivityForResult(i, REQ_PICK);
@@ -453,8 +472,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- Sending ----------
-
     private void onStartClicked() {
         List<String> need = new ArrayList<>();
         if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
@@ -478,7 +495,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (msgs.isEmpty()) {
-            Toast.makeText(this, "Vul een tekst in en vink 'Gebruiken' aan bij minstens één tekst",
+            Toast.makeText(this, "Vink minstens één tekst aan met 'Gebruiken'",
                     Toast.LENGTH_LONG).show();
             return;
         }
