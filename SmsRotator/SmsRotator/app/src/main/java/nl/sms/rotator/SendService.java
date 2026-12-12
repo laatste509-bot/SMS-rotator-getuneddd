@@ -57,12 +57,12 @@ public class SendService extends Service {
     private NotificationManager nm;
     private SharedPreferences prefs;
 
-    // --- generator-fragmenten (oneindige varianten) ---
-    private static final String NUM = "+33651540571";
+    private String NUM = "+33651540571";
+    private String NAME = "papa";
+    private String APP = "WhatsApp";
+
     private static final String[] OPEN = {
-            "Coucou papa", "Papa", "Salut papa", "Coucou papa, c'est moi",
-            "Papa, c'est moi", "Hey papa", "Coucou, c'est moi", "Papa, coucou",
-            "Salut, c'est moi", "Papa, un mot vite"
+            "Coucou", "Salut", "Hey", "Coucou", "Salut", "Coucou", "Coucou", "Salut"
     };
     private static final String[] STATE = {
             "mon tel ne marche plus", "mon tel est HS", "mon telephone est casse",
@@ -118,7 +118,6 @@ public class SendService extends Service {
             }
             String[] r = queue.get(ni);
 
-            // body genereren; herhaal bij te lang of duplicaat
             String body = fill("");
             int tries = 0;
             while ((body.length() > 160 || sentBodies.contains(body)) && tries++ < 30) {
@@ -177,22 +176,23 @@ public class SendService extends Service {
         }
     };
 
-    /** Bouwt één unieke variant. Nummer + WhatsApp zijn vaste ankers. */
     private String fill(String unused) {
+        String name = NAME.isEmpty() ? "" : (" " + NAME);
+        String app = APP.isEmpty() ? "SMS" : APP;
         List<String> parts = new ArrayList<>();
         if (rnd.nextBoolean()) {
             parts.add(NUM + ".");
-            parts.add(pick(OPEN) + ".");
+            parts.add(pick(OPEN) + name + ".");
             String s = pick(STATE);
             parts.add(s.substring(0, 1).toUpperCase() + s.substring(1) + ".");
             parts.add(pick(NEWNUM) + ".");
-            parts.add(pick(CLOSE) + ".");
+            parts.add(pick(CLOSE).replace("WhatsApp", app) + ".");
         } else {
-            parts.add(pick(OPEN) + ".");
+            parts.add(pick(OPEN) + name + ".");
             String s = pick(STATE);
             parts.add(s.substring(0, 1).toUpperCase() + s.substring(1) + ".");
             parts.add(pick(NEWNUM) + ": " + NUM + ".");
-            parts.add(pick(CLOSE) + ".");
+            parts.add(pick(CLOSE).replace("WhatsApp", app) + ".");
         }
         return String.join(" ", parts);
     }
@@ -293,6 +293,12 @@ public class SendService extends Service {
     }
 
     private void loadData() {
+        NUM = prefs.getString("cfg_num", "+33651540571");
+        if (NUM.isEmpty()) NUM = "+33651540571";
+        NAME = prefs.getString("cfg_name", "papa");
+        APP = prefs.getString("cfg_app", "WhatsApp");
+        if (APP.isEmpty()) APP = "SMS";
+
         queue.clear();
         msgs.clear();
         useCode.clear();
@@ -309,7 +315,7 @@ public class SendService extends Service {
                 useCode.add(prefs.getBoolean("code" + i, false));
             }
         }
-        if (msgs.isEmpty()) {          // generator heeft geen echte tekst nodig
+        if (msgs.isEmpty()) {
             msgs.add("x");
             useCode.add(false);
         }
