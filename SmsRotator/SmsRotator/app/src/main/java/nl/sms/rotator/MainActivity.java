@@ -155,6 +155,14 @@ public class MainActivity extends Activity {
         cfgApp.addTextChangedListener(watchCfg("cfg_app"));
         root.addView(cfgApp);
 
+        root.addView(label("Riskante woorden (komma-gescheiden, worden vervangen)", true));
+        EditText cfgRisky = new EditText(this);
+        cfgRisky.setInputType(InputType.TYPE_CLASS_TEXT);
+        cfgRisky.setHint("nouveau, promo, gratis, urgent...");
+        cfgRisky.setText(prefs.getString("cfg_risky", ""));
+        cfgRisky.addTextChangedListener(watchCfg("cfg_risky"));
+        root.addView(cfgRisky);
+
         root.addView(label("4. Volgorde van versturen", true));
         RadioGroup modeGroup = new RadioGroup(this);
         modeGroup.setOrientation(RadioGroup.VERTICAL);
