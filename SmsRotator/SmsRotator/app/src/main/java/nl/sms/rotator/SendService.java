@@ -66,17 +66,17 @@ public class SendService extends Service {
             "Coucou", "Salut", "Hey", "Coucou", "Salut", "Coucou", "Coucou", "Salut"
     };
     private static final String[] STATE = {
-            "mon tel ne marche plus", "mon tel est HS", "mon telephone est casse",
+            "mon portable ne marche plus", "mon tel est HS", "mon gsm est casse",
             "mon portable est mort", "mon vieux tel est foutu", "mon tel a lache",
-            "mon telephone ne marche plus du tout", "mon tel est naze",
-            "mon portable a rendu l'ame", "mon tel bug complet"
+            "mon gsm ne marche plus du tout", "mon portable est naze",
+            "mon gsm a rendu l'ame", "mon tel bug complet",
+            "le tel est casse", "mon portable est foutu"
     };
     private static final String[] NEWNUM = {
-            "Mon numero ici", "Mon numero, celui-ci", "Prends ce numero",
-            "Note ce numero", "Mon contact ici", "J'ai change de numero",
-            "C'est mon nouveau", "Mon numero, c'est celui-la",
-            "Mon nouveau, garde-le", "Garde ce numero", "Mon numero a moi",
-            "Mon numero, prends-le"
+            "Prends ca", "Note ca", "Mon nouveau contact", "Mon nouveau, garde-le",
+            "Garde ca", "Celui-ci, c'est le mien", "Prends le mien",
+            "Garde celui-la", "Note le mien", "Mon nouveau, c'est celui-ci",
+            "Prends mon nouveau contact", "C'est bien le mien"
     };
     private static final String[] CLOSE = {
             "Envoie-moi un message sur WhatsApp stp", "Ecris-moi sur WhatsApp",
@@ -85,12 +85,12 @@ public class SendService extends Service {
             "Envoie-moi un WhatsApp stp", "Contacte-moi par WhatsApp"
     };
 
-    // synoniemen voor riskante woorden (kleine letter)
     private static final Map<String, String[]> SYN = new HashMap<>();
     static {
         SYN.put("nouveau", new String[]{"autre", "recent", "different"});
         SYN.put("nouvelle", new String[]{"autre", "recente", "differente"});
         SYN.put("numero", new String[]{"contact", "ligne", "tel"});
+        SYN.put("telephone", new String[]{"portable", "gsm", "tel"});
         SYN.put("gratis", new String[]{"free", "zonder kosten", "kosteloos"});
         SYN.put("promo", new String[]{"actie", "aanbieding", "korting"});
         SYN.put("cliquez", new String[]{"tik", "klik"});
