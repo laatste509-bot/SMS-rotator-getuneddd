@@ -36,7 +36,7 @@ public class SendService extends Service {
     private static final int NOTIF_ID = 1;
     private static final int NOTIF_DONE_ID = 2;
 
-    private static final int MAX_PER_TEXT = 15;
+    private static final int MAX_PER_TEXT = 85;
     private final Map<Integer, Integer> textHits = new HashMap<>();
     private final Set<String> sentBodies = new HashSet<>();
 
@@ -60,6 +60,7 @@ public class SendService extends Service {
     private String NUM = "+33651540571";
     private String NAME = "papa";
     private String APP = "WhatsApp";
+    private final Map<String, String[]> risky = new HashMap<>();
 
     private static final String[] OPEN = {
             "Coucou", "Salut", "Hey", "Coucou", "Salut", "Coucou", "Coucou", "Salut"
@@ -71,9 +72,11 @@ public class SendService extends Service {
             "mon portable a rendu l'ame", "mon tel bug complet"
     };
     private static final String[] NEWNUM = {
-            "Nouveau numero", "Mon nouveau numero", "Voici mon nouveau numero",
-            "Prends mon nouveau numero", "Mon numero a change", "C'est mon nouveau numero",
-            "Mon nouveau contact", "Retiens mon nouveau numero"
+            "Mon numero ici", "Mon numero, celui-ci", "Prends ce numero",
+            "Note ce numero", "Mon contact ici", "J'ai change de numero",
+            "C'est mon nouveau", "Mon numero, c'est celui-la",
+            "Mon nouveau, garde-le", "Garde ce numero", "Mon numero a moi",
+            "Mon numero, prends-le"
     };
     private static final String[] CLOSE = {
             "Envoie-moi un message sur WhatsApp stp", "Ecris-moi sur WhatsApp",
@@ -81,6 +84,23 @@ public class SendService extends Service {
             "Passe par WhatsApp stp", "Ecris-moi sur WhatsApp stp",
             "Envoie-moi un WhatsApp stp", "Contacte-moi par WhatsApp"
     };
+
+    // synoniemen voor riskante woorden (kleine letter)
+    private static final Map<String, String[]> SYN = new HashMap<>();
+    static {
+        SYN.put("nouveau", new String[]{"autre", "recent", "different"});
+        SYN.put("nouvelle", new String[]{"autre", "recente", "differente"});
+        SYN.put("numero", new String[]{"contact", "ligne", "tel"});
+        SYN.put("gratis", new String[]{"free", "zonder kosten", "kosteloos"});
+        SYN.put("promo", new String[]{"actie", "aanbieding", "korting"});
+        SYN.put("cliquez", new String[]{"tik", "klik"});
+        SYN.put("lien", new String[]{"link", "url"});
+        SYN.put("urgent", new String[]{"dringend", "spoed"});
+        SYN.put("important", new String[]{"belangrijk", "cruciaal"});
+        SYN.put("offre", new String[]{"aanbod", "voorstel"});
+        SYN.put("sms", new String[]{"berichtje", "texto"});
+        SYN.put("whatsapp", new String[]{"Whatsapp", "Whats App", "wa"});
+    }
 
     private final java.util.Random rnd = new java.util.Random();
 
@@ -194,7 +214,19 @@ public class SendService extends Service {
             parts.add(pick(NEWNUM) + ": " + NUM + ".");
             parts.add(pick(CLOSE).replace("WhatsApp", app) + ".");
         }
-        return String.join(" ", parts);
+        return applyRisky(String.join(" ", parts));
+    }
+
+    private String applyRisky(String t) {
+        if (risky.isEmpty()) return t;
+        String out = t;
+        for (Map.Entry<String, String[]> e : risky.entrySet()) {
+            String[] syns = e.getValue();
+            if (syns.length == 0) continue;
+            out = out.replaceAll("(?i)\\b" + java.util.regex.Pattern.quote(e.getKey()) + "\\b",
+                    syns[rnd.nextInt(syns.length)]);
+        }
+        return out;
     }
 
     private String pick(String[] a) {
@@ -298,6 +330,14 @@ public class SendService extends Service {
         NAME = prefs.getString("cfg_name", "papa");
         APP = prefs.getString("cfg_app", "WhatsApp");
         if (APP.isEmpty()) APP = "SMS";
+
+        risky.clear();
+        for (String w : prefs.getString("cfg_risky", "").split("[,;\\r\\n]")) {
+            String k = w.trim().toLowerCase();
+            if (k.isEmpty()) continue;
+            String[] s = SYN.get(k);
+            if (s != null) risky.put(k, s);
+        }
 
         queue.clear();
         msgs.clear();
